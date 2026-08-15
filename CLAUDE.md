@@ -1,101 +1,52 @@
-# NGINX UI - Claude Code Guidelines
+# NGINX UI - Agent Guidelines
 
-This project is a web-based NGINX management interface built with Go backend and Vue.js frontend.
+Web-based NGINX management UI: Go (Gin) backend + Vue 3 frontend.
+`AGENTS.md` is a symlink to `CLAUDE.md` — edit the target and both stay in sync.
 
-## Package Manager
-- **Use Bun exclusively** for all frontend package management operations
-- Commands: `bun install`, `bun run dev`, `bun run typecheck`
+## Commands
 
-## Backend (Go) Development
+- Package manager: **Bun only** (`bun@1.3.14`). Use `bun install`; CI uses `bun ci`. Never npm/yarn/pnpm.
+- Root `package.json` is a Bun workspace. Root scripts (`dev`, `lint`, `typecheck`, `build`) delegate to the `app/` workspace (`nginx-ui-app-next`) via `bun --filter`. `docs/` (VitePress) and `e2e/` (Playwright, separate deps) are distinct workspaces.
+- Frontend: `bun run dev`, `bun run lint` / `bun run lint:fix`, `bun run typecheck` (vue-tsc), `bun run build`.
+- Backend hot reload: `air` (`.air.toml`; builds `tmp/main` with `-tags=jsoniter,unembed,dev`, runs with `APP_ENV=dev APP_USER=air`).
+- Backend tests (CI-equivalent): `GOWORK=off go test -tags=unembed -race -cover -count=1 ./...` — keep `-count=1` so cached results cannot hide race conditions.
+- Backend codegen: `go generate ./cmd/...` regenerates version info; run before `go build`.
+- i18n: `bun run gettext:extract` regenerates translation stubs in `app/src/language/`.
+- Demo stack: `docker-compose -f docker-compose-demo.yml up`.
 
-### Technologies & Frameworks
-- **Go** with Gin web framework
-- **GORM** for database operations  
-- **Gen** for query simplification
-- **Cosy** framework (https://cosy.uozi.org/)
+## Build tags & embedded frontend
 
-### Code Organization
-- **API Controllers**: Implement in `api/$module_name/` directory
-- **Database Models**: Define in `model/` folder
-- **Business Logic**: Place complex logic and error handling in `internal/$module_name/`
-- **Routing**: Register routes in `router/` directory
-- **Configuration**: Manage settings in `settings/` directory
+- `app/app.go` embeds `app/dist` (plus i18n) unless built with `unembed`. A plain `go build` therefore requires `bun run build` first.
+- `unembed`: serve the frontend from disk — used by tests and dev (no `app/dist` required at build time).
+- `jsoniter`: release builds. Dev (`air`) uses `jsoniter,unembed,dev`.
+- Go 1.26.x, module `github.com/0xJacky/Nginx-UI`.
 
-### Development Guidelines
-- Write concise, maintainable Go code with clear examples
-- Run `gofmt`/`goimports` before committing backend changes
-- Use Gen to streamline database queries and reduce boilerplate
-- Follow Cosy Error Handler best practices for error management
-- Implement standardized CRUD operations using Cosy framework
-- Apply efficient database pagination for large datasets
-- Before committing backend changes, run the CI-equivalent unit test command: `GOWORK=off go test -tags=unembed -race -cover -count=1 ./...`
-- Keep `-count=1` in pre-commit unit tests so cached results cannot hide race conditions or flaky failures
-- Keep files modular and well-organized by functionality
-- **All comments and documentation must be in English**
+## Dev servers
 
-## Frontend (Vue.js) Development
+- Vite listens on port `3002` and proxies `/api` to `http://127.0.0.1:9001` by default (see `app/.env`, `VITE_PROXY_TARGET`). The backend's default port is `9000` (`app.ini`/`app.example.ini`); align `VITE_PROXY_TARGET` with your backend port.
+- Run the backend with `air` in one terminal and `bun run dev` in another.
 
-### Technology Stack
-- **TypeScript** for all code
-- **Vue 3** with Composition API
-- **Vite** build tool
-- **Vue Router** for routing
-- **Pinia** for state management
-- **VueUse** for utilities
-- **Ant Design Vue** for UI components
-- **UnoCSS** for styling
+## Backend (Go)
 
-### Code Standards
-- Use functional and declarative programming patterns (avoid classes)
-- Prefer interfaces over types for better extendability
-- Use descriptive variable names with auxiliary verbs (e.g., `isLoading`, `hasError`)
-- Always use Vue Composition API with `<script setup>` syntax
-- Leverage Vue 3.4+ features: `defineModel()`, `useTemplateRef()`, v-bind shorthand
+- **Stack**: Gin, GORM, Gen (query simplification), Cosy framework (https://cosy.uozi.org/).
+- **Layout**: `api/<module>/` API controllers; `model/` GORM models; `internal/<module>/` business logic and error handling; `router/` route registration; `settings/` configuration; `cmd/` subcommands + codegen; `mcp/` MCP server.
+- Use Cosy for standardized CRUD, error handling, and database pagination.
+- Ensure code is `gofmt`/`goimports` formatted before committing.
 
-### File Organization
-- **Components**: Use CamelCase naming in `src/components/` (e.g., `ChatGPT/ChatGPT.vue`)
-- **Views**: Use lowercase with underscores for folders, CamelCase for components (e.g., `src/views/system/About.vue`)
-- **API & Types**: Define in `app/src/api/`
-- **Exports**: Favor named exports for functions
+## Frontend (Vue)
 
-### UI & Styling
-- Use Ant Design Vue components and UnoCSS for styling
-- Implement responsive design with mobile-first approach
-- Use Antdv Flex layout for responsive layouts
+- TypeScript; Vue 3 Composition API `<script setup>`; Vue 3.4+ features (`defineModel()`, `useTemplateRef()`, v-bind shorthand).
+- Functional/declarative style, no classes; interfaces over types; named exports; descriptive names with auxiliary verbs (`isLoading`, `hasError`).
+- Components: `src/components/<Component>/<Component>.vue` (CamelCase). Views: snake_case folders + CamelCase file, e.g. `src/views/system/About.vue`. API and types in `app/src/api/`.
+- UI: Ant Design Vue + UnoCSS; Antdv `Flex` for responsive/mobile-first layouts.
+- Many imports are auto-generated (unplugin-auto-import, unplugin-vue-components): vue/vue-router/pinia, `@/gettext`, `@/language` `T`, and AntDV components. Do not hand-add those imports.
+- After frontend changes run `bun run lint`, `bun run lint:fix`, and `bun run typecheck`.
 
-### Performance Optimization
-- Leverage VueUse functions for enhanced reactivity
-- Wrap async components in Suspense with fallback UI
-- Use dynamic loading for non-critical components
-- Optimize images: WebP format, size data, lazy loading
-- Implement code splitting and chunking strategy in Vite build
-- Optimize Web Vitals (LCP, CLS, FID)
+## Repo gotchas
 
-### Code Quality
-- **Always use ESLint MCP after generating frontend code** to ensure code quality and consistency
-- Run `bun run lint`, `bun run lint:fix`, and `bun run typecheck` to keep style and typings aligned
+- `.go/` at the repo root is a gitignored devcontainer dependency tree — exclude it from `find`/file searches.
+- All code comments, documentation, and agent communication must be in English.
 
-## Development Commands
-- **Frontend**: `bun run dev`, `bun run lint`, `bun run typecheck`, `bun run build`
-- **Backend**: `go generate ./...`, `go build ./...`, run `GOWORK=off go test -tags=unembed -race -cover -count=1 ./...`; for release artifacts reuse the README command with `-tags=jsoniter -ldflags "$LD_FLAGS ..."`.
-- **Demo stack**: `docker-compose -f docker-compose-demo.yml up` to bootstrap the sample environment
+## Releases
 
-
-## Release Workflow
-- Start releases from the `dev` branch with a clean working tree.
-- Run `./version.sh` outside the sandbox to update the version, rebuild the frontend, and refresh generated artifacts that require network access.
-- Prepare release notes in a temporary local markdown file such as `release-notes-vX.Y.Z.md`.
-- Follow the existing three-section release note style: `Features`, `Bug Fixes`, and `Contributors`.
-- Write contributor names using GitHub handles when they are known from the merged PR, not raw git author names.
-- Do not commit the release note markdown file. Keep it untracked and use it directly for the tag annotation and GitHub Release body.
-- Commit only the version-preparation artifacts with `chore: prepare vX.Y.Z`.
-- Create an annotated tag from the release note file. If local GPG signing blocks tag creation in the sandbox, create the tag outside the sandbox with `git -c tag.gpgSign=false tag -a vX.Y.Z -F release-notes-vX.Y.Z.md`.
-- Push both `dev` and the release tag with `git push origin dev vX.Y.Z`.
-- Publish the release with `gh release create vX.Y.Z --verify-tag --title vX.Y.Z -F release-notes-vX.Y.Z.md --discussion-category Announcements`.
-- The release flow is expected to create the GitHub Release and the linked Discussion post, then GitHub Actions handles binary, Docker, Homebrew, WinGet, and branch-sync automation.
-
-## Language Requirements
-- **All code comments, documentation, and communication must be in English**
-- Maintain consistency and accessibility across the codebase
-- 优先使用 context7 mcp 搜索文档
-- 生成 find 命令的时候应该排除掉 ./.go/ 这个文件夹，因为那里面是 devcontainer 的依赖
+- Follow the `release` skill (`.claude/skills/release/SKILL.md`): start from `dev`, run `./version.sh` (bumps `app/package.json`, rebuilds frontend, runs `go generate`), draft `release-notes-vX.Y.Z.md` (Features / Bug Fixes / Contributors), commit version-prep as `chore: prepare vX.Y.Z`, create the annotated tag, push `dev` + tag, publish via `gh release create ... --discussion-category Announcements`. GitHub Actions handles binaries, Docker, Homebrew, WinGet, and branch-sync automation.
